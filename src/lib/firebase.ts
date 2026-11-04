@@ -2,17 +2,22 @@ import { getApp, getApps, initializeApp } from "firebase/app";
 import { getAnalytics, isSupported, type Analytics } from "firebase/analytics";
 import { browserLocalPersistence, getAuth, setPersistence } from "firebase/auth";
 
-// punguide-65ad8 project — values come from NEXT_PUBLIC_* env vars (see
-// .env.local) rather than being hardcoded, so this can point at a different
-// Firebase project per environment without editing code.
+// NEXT_PUBLIC_FIREBASE_* env vars (see .env.local) override each field, so a
+// given environment can point at a different Firebase project without
+// editing code. The punguide-d2923 values below are only the fallback for a
+// missing or empty var: getAuth() throws auth/invalid-api-key at module load
+// when apiKey is unset, which fails `next build` while it prerenders pages.
+// None of these are secrets — a Firebase web config ships in the client
+// bundle anyway; access is enforced by security rules and authorized domains.
 const firebaseConfig = {
-  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
-  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
-  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
-  storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
-  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
-  measurementId: process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID,
+  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY || "AIzaSyA_53RmdtJ8AWpgHsa2SQBcVa3hjBWCrjA",
+  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || "punguide-d2923.firebaseapp.com",
+  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "punguide-d2923",
+  storageBucket:
+    process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || "punguide-d2923.firebasestorage.app",
+  messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || "717073343631",
+  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID || "1:717073343631:web:a2d2802d5e43d39bfabcfa",
+  measurementId: process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID || "G-BD8G65QPKG",
 };
 
 // Reuse the existing app across Next.js hot reloads / repeated imports —
