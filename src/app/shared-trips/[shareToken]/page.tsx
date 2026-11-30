@@ -5,6 +5,7 @@ import { CalendarDays, Heart, Link2, Repeat2 } from "lucide-react";
 import { Logo } from "@/components/common/Logo";
 import { getSharedTrip } from "@/lib/share-api";
 import { SharedTripPlan } from "@/app/shared-trips/[shareToken]/SharedTripPlan";
+import { SharedTripContents } from "@/app/shared-trips/[shareToken]/SharedTripContents";
 
 // The public read-only view behind a share link, laid out to match
 // generated-plan/[id]: full-bleed hero with the title centred over the cover,
@@ -53,7 +54,16 @@ export default async function SharedTripPage({ params }: PageProps) {
   if (!trip) notFound();
 
   const days = trip.days ?? [];
-  const activityCount = days.reduce((total, day) => total + (day.activities?.length ?? 0), 0);
+  // A `content` post is a story with spots, not a day plan — rendered the way
+  // the app's TripContentSections does. `type` is absent on payloads from
+  // before the backend published it, which keeps those on the day plan.
+  const contents = trip.contents ?? [];
+  const isContentPost = trip.type === "content" && contents.length > 0;
+  // A content post counts its located sections, same as the backend's
+  // placeCount on the trip card ("11 สถานที่").
+  const activityCount = isContentPost
+    ? contents.filter((section) => section.place).length
+    : days.reduce((total, day) => total + (day.activities?.length ?? 0), 0);
 
   // Mirrors Hero's statLabel in generated-plan: the place count when there is
   // one, otherwise fall back to the duration.
@@ -61,7 +71,8 @@ export default async function SharedTripPage({ params }: PageProps) {
     trip.schedule?.durationDays != null
       ? `${trip.schedule.durationDays} วัน${trip.schedule.durationNights != null ? ` ${trip.schedule.durationNights} คืน` : ""}`
       : null;
-  const statLabel = activityCount > 0 ? `${activityCount} จุดเช็คอิน` : durationLabel;
+  const statLabel =
+    activityCount > 0 ? `${activityCount} ${isContentPost ? "สถานที่" : "จุดเช็คอิน"}` : isContentPost ? null : durationLabel;
 
   const dateRange = formatDateRange(trip.schedule?.startDate, trip.schedule?.endDate);
 
@@ -176,13 +187,15 @@ export default async function SharedTripPage({ params }: PageProps) {
               </div>
             </div>
             <p className="text-base leading-relaxed text-[var(--color-muted)]">
-              แพลนเที่ยว{trip.destination} {durationLabel ?? ""} รวม {activityCount} จุดเช็คอิน
+              {isContentPost
+                ? `${trip.destination}${activityCount > 0 ? ` · ${activityCount} สถานที่` : ""}`
+                : `แพลนเที่ยว${trip.destination} ${durationLabel ?? ""} รวม ${activityCount} จุดเช็คอิน`}
             </p>
           </div>
 
           <div className="mb-6 h-px w-full" style={{ backgroundColor: "var(--color-border)" }} />
 
-          <SharedTripPlan days={days} />
+          {isContentPost ? <SharedTripContents contents={contents} /> : <SharedTripPlan days={days} />}
 
           <footer
             className="mt-12 flex flex-col items-center gap-3 border-t pt-8 text-center"

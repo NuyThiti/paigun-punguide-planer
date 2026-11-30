@@ -145,7 +145,64 @@ export interface SharedTripDay {
   activities: SharedTripActivity[];
 }
 
+/** One story block of a `content` post (PublicTripContentDto on the
+ *  backend). Like the rest of this payload it carries no ids: no media ids,
+ *  no place id, no photo metadata, and never a pin the writer left as a
+ *  suggestion. */
+export interface SharedTripContentPlace {
+  /** The writer's name for the spot. */
+  name: string;
+  lat?: number;
+  lng?: number;
+  /** The fields below come from a live Google lookup the backend makes, so
+   *  each is absent for a pin with no Google match or when that call failed. */
+  address?: string;
+  /** As printed ("061 515 2924"). */
+  phone?: string;
+  /** For tel: links. */
+  internationalPhone?: string;
+  website?: string;
+  googleMapsUri?: string;
+  openingHours?: SharedTripOpeningHours;
+}
+
+export interface SharedTripContentImage {
+  mediaType?: "image" | "video";
+  original?: string;
+  large?: string;
+  thumbnail?: string;
+  altText?: string;
+  /** A deleted upload keeps its slot so the count matches what was posted. */
+  unavailable?: boolean;
+}
+
+export interface SharedTripContent {
+  title?: string;
+  content: string;
+  visitedAt?: string;
+  opensAt?: string;
+  closesAt?: string;
+  transportModes?: string[];
+  transportCost?: number;
+  transportCurrency?: string;
+  tripHack?: string;
+  contactInfo?: string;
+  /** Only for a location the writer confirmed. */
+  place?: SharedTripContentPlace;
+  /** Uploaded photos in display order. */
+  images?: SharedTripContentImage[];
+  /** Legacy URL-only photos. */
+  imageUrls?: string[];
+}
+
+export type SharedTripType = "plan_trip" | "content" | "puntok";
+
 export interface SharedTrip {
+  /** Absent on payloads from before the backend published it — read that as
+   *  a plan. */
+  type?: SharedTripType;
+  /** Story blocks for a `content` post, in display order. */
+  contents?: SharedTripContent[];
   title: string;
   destination: string;
   schedule?: {

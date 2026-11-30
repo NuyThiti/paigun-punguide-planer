@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import SharedTripPage from "@/app/shared-trips/[shareToken]/page";
 import SharedTripNotFound from "@/app/shared-trips/[shareToken]/not-found";
@@ -111,6 +111,63 @@ describe("GET /shared-trips/:shareToken page", () => {
     await renderPage();
     expect(screen.getByRole("button", { name: "วันที่ 1" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "วันที่ 2" })).toBeInTheDocument();
+  });
+
+  // A `content` post is a story with spots, not a day plan: purple
+  // collapsible headings per group, then each spot's name, a maps link, the
+  // story, and a "ดูรายละเอียด" drawer — the app's TripContentSections.
+  it("renders a content post as grouped spots instead of the day plan", async () => {
+    mockedGetSharedTrip.mockResolvedValue({
+      ...sharedTrip,
+      type: "content",
+      days: [],
+      contents: [
+        {
+          title: "🥣 ข้าวต้ม โจ๊ก ปาท่องโก๋",
+          content: "เนื้อโจ๊กเนียน หมูก้อนยักษ์",
+          opensAt: "03:30",
+          closesAt: "08:00",
+          tripHack: "ร้านหยุดทุกวันเสาร์",
+          place: {
+            name: "โจ๊กอาม่าจวง",
+            address: "86/1 ตรอกพันธ์จิตต์ 1",
+            phone: "061 515 2924",
+            internationalPhone: "+66 61 515 2924",
+            website: "https://jok.example",
+            googleMapsUri: "https://maps.google.com/?cid=1",
+          },
+          imageUrls: ["https://cdn.example/a.jpg", "https://cdn.example/b.jpg"],
+        },
+        // No confirmed pin → the backend sends no `place`, so no name row.
+        { title: "🥣 ข้าวต้ม โจ๊ก ปาท่องโก๋", content: "ร้านที่สอง" },
+      ],
+    });
+    await renderPage();
+
+    expect(screen.queryByText("วัดเชียงทอง")).not.toBeInTheDocument();
+    // Consecutive sections with the same title share one heading.
+    expect(screen.getAllByRole("button", { name: /ข้าวต้ม โจ๊ก ปาท่องโก๋/ })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 3, name: "โจ๊กอาม่าจวง" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "เปิด โจ๊กอาม่าจวง ในแผนที่" })).toHaveAttribute(
+      "href",
+      "https://maps.google.com/?cid=1"
+    );
+    expect(screen.getByText("86/1 ตรอกพันธ์จิตต์ 1")).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(1);
+    expect(screen.getByText("1/2")).toBeInTheDocument();
+
+    // Details stay folded until asked for.
+    expect(screen.queryByText("ร้านหยุดทุกวันเสาร์")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /ดูรายละเอียด/ }));
+    expect(screen.getByText("ร้านหยุดทุกวันเสาร์")).toBeInTheDocument();
+    expect(screen.getByText("เปิด/ปิด 03.30 - 08.00 น.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "061 515 2924" })).toHaveAttribute("href", "tel:+66615152924");
+    expect(screen.getByRole("link", { name: "เว็บร้าน" })).toHaveAttribute("href", "https://jok.example");
+    expect(screen.getByRole("button", { name: /ย่อรายละเอียด/ })).toBeInTheDocument();
+
+    // The heading collapses its group.
+    fireEvent.click(screen.getByRole("button", { name: /ข้าวต้ม โจ๊ก ปาท่องโก๋/ }));
+    expect(screen.queryByText("โจ๊กอาม่าจวง")).not.toBeInTheDocument();
   });
 
   it("passes the raw token through to the API so the URL is the only credential", async () => {
