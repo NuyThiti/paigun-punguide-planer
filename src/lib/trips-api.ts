@@ -158,6 +158,49 @@ export interface BackendTrip {
   isSaved: boolean; // see BackendTripListItem.isSaved above
   isLiked: boolean; // see BackendTripListItem.isLiked above
   likeCount: number; // see BackendTripListItem.likeCount above
+  // What kind of row this is: a day-by-day plan, a PunGuide photo-story post
+  // (`content`), or a Puntok clip. Absent on payloads from before the backend
+  // published it — read that as a plan.
+  type?: BackendTripType;
+  // Story blocks of a `content` post, in display order (TripContentResponseDto
+  // on the backend). Empty for a plan.
+  contents?: BackendTripContent[];
+}
+
+export type BackendTripType = "plan_trip" | "content" | "puntok";
+
+// The writer's pin for one story block. Only `confirmed` is a real place —
+// `suggested` is the assistant's guess the writer never accepted.
+export interface BackendTripContentLocation {
+  status: "none" | "suggested" | "confirmed";
+  name?: string;
+  placeId?: string;
+  latitude?: number;
+  longitude?: number;
+}
+
+// Resolved media in mediaIds order; a deleted upload keeps its slot.
+export type BackendTripContentImage =
+  | (Media & { mediaType?: "image" | "video" })
+  | { mediaId: string; unavailable: true };
+
+export interface BackendTripContent {
+  title?: string;
+  content: string;
+  visitedAt?: string;
+  opensAt?: string;
+  closesAt?: string;
+  transportModes?: string[];
+  transportCost?: number;
+  transportCurrency?: string;
+  tripHack?: string;
+  contactInfo?: string;
+  mediaIds?: string[];
+  images?: BackendTripContentImage[];
+  /** Legacy URL-only photos. */
+  imageUrls?: string[];
+  location?: BackendTripContentLocation;
+  mapId?: string;
 }
 
 // GET /trips is optional-auth (was strictly public before the save/bookmark

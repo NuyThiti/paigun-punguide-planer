@@ -54,6 +54,9 @@ import { AddPlaceToTripMenu } from "@/components/plan/AddPlaceToTripMenu";
 import { SavePlaceButton } from "@/components/place/SavePlaceButton";
 import { addablePlaceFromActivity } from "@/lib/add-place-to-trip";
 import { ShareTripDialog } from "@/components/plan/ShareTripDialog";
+import { SharedTripContents } from "@/app/shared-trips/[shareToken]/SharedTripContents";
+import type { SharedTripContent } from "@/lib/share-api";
+import { sharedContentsFromBackend } from "@/lib/trip-contents";
 import { Logo } from "@/components/common/Logo";
 import { HERO_ILLUSTRATION } from "@/lib/hero-image";
 import { Sidebar } from "@/components/layout/Sidebar";
@@ -94,6 +97,10 @@ export default function ViewTripPage() {
   // toggle does need it, so it's captured once, straight off the fetch
   // response, instead of carrying the whole BackendTrip around.
   const [initialSaved, setInitialSaved] = useState(false);
+  // A `content` post's story blocks — null for a plan. Captured off the
+  // fetch the same way as isSaved: GeneratedTrip has no slot for them, and
+  // only this page's reader needs them.
+  const [storyContents, setStoryContents] = useState<SharedTripContent[] | null>(null);
   const [saveOverride, setSaveOverride] = useState<{ saved: boolean; count: number } | null>(null);
   const [saving, setSaving] = useState(false);
   const [likeOverride, setLikeOverride] = useState<{ liked: boolean; count: number } | null>(null);
@@ -116,6 +123,7 @@ export default function ViewTripPage() {
           return;
         }
         setInitialSaved(backendTrip.isSaved);
+        setStoryContents(backendTrip.type === "content" ? sharedContentsFromBackend(backendTrip.contents) : null);
         setTrip(buildGeneratedTripFromBackendTrip(backendTrip));
       })
       .catch((err) => {
@@ -173,9 +181,17 @@ export default function ViewTripPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [remixInto.status, remixInto.result]);
 
+  // A content post is a story with spots, not a day plan. It counts its
+  // located sections, same as the backend's placeCount on the trip card.
+  const isContentPost = storyContents !== null;
   const activityCount = useMemo(
-    () => (trip ? trip.days.reduce((total, day) => total + day.activities.length, 0) : 0),
-    [trip]
+    () =>
+      storyContents
+        ? storyContents.filter((section) => section.place).length
+        : trip
+          ? trip.days.reduce((total, day) => total + day.activities.length, 0)
+          : 0,
+    [trip, storyContents]
   );
 
   if (trip === undefined) {
@@ -381,6 +397,7 @@ export default function ViewTripPage() {
         onMenuClick={() => setSidebarOpen(true)}
         userAvatarUrl={backendUser?.avatarUrl}
         isOwner={isOwner}
+        contentPlaceCount={isContentPost ? activityCount : null}
       />
 
       <div className="relative rounded-t-[28px] bg-white">
@@ -450,8 +467,17 @@ export default function ViewTripPage() {
           </div>
 
           <p className="text-base leading-relaxed text-[var(--color-muted)]">
-            แพลนเที่ยว{trip.destination} {trip.durationLabel} รวม {activityCount} จุดเช็คอิน
-            {trip.budgetGoal != null && <> งบประมาณรวม {formatTHB(trip.budgetGoal)} ต่อคน</>}
+            {isContentPost ? (
+              <>
+                {trip.destination}
+                {activityCount > 0 && <> · {activityCount} สถานที่</>}
+              </>
+            ) : (
+              <>
+                แพลนเที่ยว{trip.destination} {trip.durationLabel} รวม {activityCount} จุดเช็คอิน
+                {trip.budgetGoal != null && <> งบประมาณรวม {formatTHB(trip.budgetGoal)} ต่อคน</>}
+              </>
+            )}
           </p>
         </div>
 
@@ -468,13 +494,17 @@ export default function ViewTripPage() {
             />
           )}
 
-          <PlanTab
-            trip={trip}
-            dayIndex={dayIndex}
-            onDayIndexChange={setDayIndex}
-            signedIn={Boolean(backendUser)}
-            onRequireLogin={requireLogin}
-          />
+          {storyContents ? (
+            <SharedTripContents contents={storyContents} />
+          ) : (
+            <PlanTab
+              trip={trip}
+              dayIndex={dayIndex}
+              onDayIndexChange={setDayIndex}
+              signedIn={Boolean(backendUser)}
+              onRequireLogin={requireLogin}
+            />
+          )}
         </div>
       </div>
 
@@ -514,18 +544,27 @@ function Hero({
   onMenuClick,
   userAvatarUrl,
   isOwner,
+  contentPlaceCount,
 }: {
   trip: GeneratedTrip;
   onBack: () => void;
   onMenuClick: () => void;
   userAvatarUrl?: string | null;
   isOwner: boolean;
+  /** Set for a `content` post: it has no days, so its stat is the place
+   *  count rather than dates and "0 วัน 0 คืน". */
+  contentPlaceCount?: number | null;
 }) {
   const [following, setFollowing] = useState(false);
 
   const dateRangeLabel =
     trip.days.length > 0 ? formatSlashDateRange(trip.days[0].date, trip.days[trip.days.length - 1].date) : "";
-  const scheduleLabel = [dateRangeLabel, trip.durationLabel].filter(Boolean).join(" · ");
+  const scheduleLabel =
+    contentPlaceCount != null
+      ? contentPlaceCount > 0
+        ? `${contentPlaceCount} สถานที่`
+        : ""
+      : [dateRangeLabel, trip.durationLabel].filter(Boolean).join(" · ");
 
   // Same gallery lookup generated-plan's Hero does: the first photo flagged
   // as cover leads, the rest become swipeable slides. Only asked for once the
@@ -651,7 +690,11 @@ function Hero({
 
         {scheduleLabel && (
           <p className="flex items-center gap-1.5 text-sm font-medium text-white">
-            <CalendarDays size={16} className="shrink-0" />
+            {contentPlaceCount != null ? (
+              <Navigation size={14} className="shrink-0" />
+            ) : (
+              <CalendarDays size={16} className="shrink-0" />
+            )}
             {scheduleLabel}
           </p>
         )}
