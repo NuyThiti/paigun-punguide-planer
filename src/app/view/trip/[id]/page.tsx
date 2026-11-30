@@ -34,6 +34,8 @@ import { travelTypeIcon, travelTypeLabel } from "@/lib/travel-styles";
 import { Logo } from "@/components/common/Logo";
 import { RemixIcon } from "@/components/common/RemixIcon";
 import { Sidebar } from "@/components/layout/Sidebar";
+import { SharedTripContents } from "@/app/shared-trips/[shareToken]/SharedTripContents";
+import { sharedContentsFromBackend } from "@/lib/trip-contents";
 import { RemixSetupDialog } from "@/components/plan/RemixSetupDialog";
 import { ShareTripDialog } from "@/components/plan/ShareTripDialog";
 import { useRemixTrip, type RemixSourceMeta } from "@/hooks/useRemixTrip";
@@ -120,9 +122,20 @@ export default function ViewTripPage() {
 
   const days = useMemo(() => trip?.days ?? [], [trip]);
   const activeDay = days[dayIndex] ?? days[0];
+  // A `content` post is a story with spots, not a day plan — rendered with
+  // the share page's reader. It counts its located sections, same as the
+  // backend's placeCount on the trip card.
+  const storyContents = useMemo(
+    () => (trip?.type === "content" ? sharedContentsFromBackend(trip.contents) : null),
+    [trip]
+  );
+  const isContentPost = storyContents !== null;
   const activityCount = useMemo(
-    () => days.reduce((total, day) => total + day.activities.length, 0),
-    [days]
+    () =>
+      storyContents
+        ? storyContents.filter((section) => section.place).length
+        : days.reduce((total, day) => total + day.activities.length, 0),
+    [days, storyContents]
   );
 
   if (trip === undefined) {
@@ -369,10 +382,12 @@ export default function ViewTripPage() {
               <MapPin size={14} className="shrink-0" />
               {trip.destination}
             </span>
-            <span>
-              {durationDays} วัน {durationNights} คืน
-            </span>
-            <span>{activityCount} สถานที่</span>
+            {!isContentPost && (
+              <span>
+                {durationDays} วัน {durationNights} คืน
+              </span>
+            )}
+            {(!isContentPost || activityCount > 0) && <span>{activityCount} สถานที่</span>}
             {perPersonBudget != null && <span>{formatTHB(perPersonBudget)} /คน</span>}
           </div>
           {dateRange && (
@@ -457,8 +472,17 @@ export default function ViewTripPage() {
         </div>
 
         <p className="text-base leading-relaxed text-[var(--color-muted)]">
-          แพลนเที่ยว{trip.destination} {durationDays} วัน {durationNights} คืน รวม {activityCount} จุดเช็คอิน
-          {perPersonBudget != null && <> งบประมาณรวม {formatTHB(perPersonBudget)} ต่อคน</>}
+          {isContentPost ? (
+            <>
+              {trip.destination}
+              {activityCount > 0 && <> · {activityCount} สถานที่</>}
+            </>
+          ) : (
+            <>
+              แพลนเที่ยว{trip.destination} {durationDays} วัน {durationNights} คืน รวม {activityCount} จุดเช็คอิน
+              {perPersonBudget != null && <> งบประมาณรวม {formatTHB(perPersonBudget)} ต่อคน</>}
+            </>
+          )}
         </p>
       </div>
 
@@ -467,7 +491,7 @@ export default function ViewTripPage() {
       </div>
 
       {/* ─── Day tabs ─── */}
-      {days.length > 0 && (
+      {!isContentPost && days.length > 0 && (
         <div className="sticky top-0 z-30 mt-4 border-b bg-white/90 backdrop-blur-md" style={{ borderColor: "var(--color-border)" }}>
           <div className="mx-auto flex w-full max-w-5xl gap-1 overflow-x-auto px-4 sm:px-6">
             {days.map((day, index) => (
@@ -491,7 +515,9 @@ export default function ViewTripPage() {
 
       {/* ─── Itinerary ─── */}
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 py-5 sm:px-6">
-        {!activeDay || activeDay.activities.length === 0 ? (
+        {storyContents ? (
+          <SharedTripContents contents={storyContents} />
+        ) : !activeDay || activeDay.activities.length === 0 ? (
           <p className="py-10 text-center text-sm text-[var(--color-muted)]">
             {activeDay ? "วันนี้ยังไม่มีสถานที่" : "ทริปนี้ยังไม่มีวันเดินทาง"}
           </p>
